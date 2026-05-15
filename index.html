@@ -1,0 +1,999 @@
+﻿<!DOCTYPE html> 
+<html lang="ja">
+<head>
+    <meta charset="UTF-8" />
+    <title>Shinyguesser</title>
+
+    <!-- スマホ対応。画面幅に合わせてスケールする -->
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <style>
+        :root {
+            /* PC/SP でセルサイズを切り替えるための変数 */
+            --cell-size-pc: 120px;
+            --cell-size-sp: 85px;
+
+            /* 色系の共通変数 */
+            --border-color: #ccc;
+            --selected-color: #e53935;
+            --unit-highlight: rgba(33,150,243,0.15);
+        }
+
+        body {
+            margin: 0;
+            font-family: "Noto Sans JP", sans-serif;
+            background: #fafafa;
+            color: #333;
+        }
+
+        header {
+            /* 上部固定ヘッダー */
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 12px;
+            background: #fff;
+            border-bottom: 1px solid #ddd;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+
+        header h1 {
+            font-size: 24px;
+            margin: 0;
+        }
+
+        .settings-button {
+            /* 設定ボタン（⚙️） */
+            border: none;
+            background: none;
+            font-size: 20px;
+            cursor: pointer;
+        }
+
+        main {
+            padding: 16px;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .top-grid-wrapper,
+        .bottom-grid-wrapper {
+            /* 上部・下部の白背景ボックス */
+            background: #fff;
+            border-radius: 8px;
+            padding: 24px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+            margin-bottom: 12px;
+        }
+
+        .section-title {
+            /* セクションタイトル（小さめ） */
+            font-size: 13px;
+            margin: 0 0 6px;
+            color: #555;
+        }
+
+        .top-grid {
+            /* 上部グリッド（ユニット配置） */
+            display: grid;
+            grid-template-columns: repeat(7, var(--cell-size-pc));
+            grid-auto-rows: var(--cell-size-pc);
+            gap: 1px;
+            justify-content: center;
+        }
+
+        .bottom-grid {
+            /* 下部グリッド（アイドル一覧） */
+            display: grid;
+            grid-template-columns: repeat(7, var(--cell-size-pc));
+            grid-auto-rows: var(--cell-size-pc);
+            gap: 1px;
+            justify-content: center;
+        }
+
+        .cell {
+            /* グリッドの各セル */
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            background: #fdfdfd;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            position: relative;
+            cursor: pointer;
+        }
+
+        .cell.unit-img-cell {
+            /* 左端のユニットロゴセル */
+            background: #f0f4ff;
+        }
+
+        .cell img {
+            /* セル内の画像（アイドル or ロゴ） */
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            pointer-events: none; /* 画像クリックをセルに渡す */
+        }
+
+        .cell.selected {
+            /* 選択中アイドルの枠線 */
+            outline: 4px solid var(--selected-color);
+            outline-offset: -4px;
+        }
+
+        .unit-row-highlight {
+            /* ユニット人数が 1 以上のときの行ハイライト */
+            background: var(--unit-highlight);
+        }
+
+        .unit-count-badge {
+            /* ユニット人数バッジ（右下） */
+            position: absolute;
+            right: 2px;
+            bottom: 2px;
+            background: rgba(0, 0, 0, 0.5);
+            color: #fff;
+            font-size: 16px;
+            padding: 1px 4px;
+            border-radius: 10px;
+        }
+
+        .controls {
+            /* 下部の「結果を投稿」ボタンの位置調整 */
+            display: flex;
+            justify-content: flex-end;
+            margin-top: 8px;
+        }
+
+        .tweet-button {
+            /* X投稿ボタン */
+            border: none;
+            background: #1d9bf0;
+            color: #fff;
+            padding: 6px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .tweet-button span {
+            font-size: 14px;
+        }
+
+        /* ================================
+          設定モーダル（背景の黒い幕）
+          ================================ */
+        .modal-backdrop {
+            position: fixed;      /* 画面全体を覆う */
+            inset: 0;             /* top/right/bottom/left = 0 */
+            background: rgba(0,0,0,0.4); /* 半透明の黒背景 */
+            display: none;        /* 初期は非表示 */
+            align-items: center;  /* 中央寄せ（flex） */
+            justify-content: center;
+            z-index: 100;         /* 他要素より前に表示 */
+        }
+
+        /* モーダル本体 */
+        .modal {
+            background: #fff;
+            border-radius: 8px;
+            padding: 16px;
+            width: min(320px, 90vw); /* スマホでもはみ出さない */
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+
+        .modal h2 {
+            font-size: 16px;
+            margin-top: 0;
+        }
+
+        /* ON/OFF の行 */
+        .toggle-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 8px 0;
+            font-size: 14px;
+        }
+
+        .toggle-row label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+        }
+
+        /* 閉じるボタン */
+        .modal-close {
+            margin-top: 12px;
+            text-align: right;
+        }
+
+        .modal-close button {
+            border: none;
+            background: #eee;
+            padding: 4px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        /* ================================
+          ユニット説明ポップアップ（背景）
+          ================================ */
+        .unit-desc-popup {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.6); /* 画面全体を暗くする */
+            display: none;               /* 初期は非表示 */
+            align-items: center;
+            justify-content: center;
+            z-index: 300;                /* モーダルより前 */
+        }
+
+        /* ポップアップ本体 */
+        .unit-desc-content {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            align-items: flex-start;
+            width: 90vw;
+            max-width: 600px;
+            min-height: 400px;
+            padding: 20px;
+            border-radius: 12px;
+            background: rgba(255,255,255,1);
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: center;
+            overflow: visible; /* ← 閉じるボタンが切れないように */
+        }
+
+        /* 背景ロゴ（薄く表示） */
+        .unit-desc-content::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: center;
+            opacity: 0.1;      /* ロゴを薄くしてテキストを読みやすく */
+            z-index: 0;
+            background-size: 150% auto; /* ロゴを大きく表示 */
+            transform-origin: center;
+        }
+
+        /* 閉じるボタン（右上） */
+        .unit-desc-close {
+            position: absolute;
+            top: -12px;
+            right: -12px;
+            width: 32px;
+            height: 32px;
+            border: none;
+            border-radius: 50%;
+            background: #fff;
+            font-size: 20px;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+            z-index: 10;
+        }
+
+
+        /* ユニット名  */
+        .unit-desc-content unitdescname {
+            position: relative;
+            z-index: 1;
+            padding: 4px 4px;
+            font-size: 1.6rem;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        /* メッセージ */
+        .unit-desc-content unitdescmess {
+            position: relative;
+            z-index: 1;
+            padding: 8px 8px;
+            border-radius: 3px;
+            font-size: 1.4rem;
+            font-weight: 400;
+            margin-bottom: 200px;
+            color: white;
+            white-space: pre-line;
+        }
+
+        /* 説明文 */
+        .unit-desc-content unitdescbody {
+            position: relative;
+            z-index: 1;
+            padding: 2px 2px;
+            border-radius: 6px;
+            white-space: pre-line;
+            background: rgba(255,255,255,0.8);
+        }
+
+        @media (max-width: 640px) {
+          .top-grid {
+            grid-template-columns: repeat(9, var(--cell-size-sp));
+            grid-auto-rows: var(--cell-size-sp);
+          }
+          .bottom-grid {
+            grid-template-columns: repeat(7, var(--cell-size-sp));
+            grid-auto-rows: var(--cell-size-sp);
+          }
+        }
+
+        .preview-popup {
+          position: fixed;
+          inset: 0;
+          background: rgba(0,0,0,0.7);
+          display: none;
+          align-items: center;
+          justify-content: center;
+          z-index: 200;
+        }  
+
+        .preview-content img {
+          width: 95vw;
+          max-width: 700px;
+          border-radius: 12px;
+          box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+        }
+
+        .preview-close {
+          position: absolute;
+          top: -10px;
+          right: -10px;
+          background: #fff;
+          border: none;
+          border-radius: 50%;
+          width: 32px;
+          height: 32px;
+          font-size: 20px;
+          cursor: pointer;
+          box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+        }
+
+        .preview-content {
+          position: relative;
+        }
+
+        :root {
+            --unit-color-0: #f1d309;
+            --unit-color-1: #853998;
+            --unit-color-2: #fa8333;
+            --unit-color-3: #ff699e;
+            --unit-color-4: #af011c;
+            --unit-color-5: #384d98;
+            --unit-color-6: #008e74;
+            --unit-color-7: #333333;
+        }
+
+      </style>
+    </head>
+    <body>
+      <header>
+        <h1>ShinyGuesser</h1>
+        <button class="settings-button" id="settingsButton" aria-label="設定">
+          ⚙️
+        </button>
+      </header>
+
+      <main>
+        <section class="top-grid-wrapper">
+          <!--<p class="section-title">ユニット一覧（上のマスをクリックして配置）</p>-->
+          <div class="top-grid" id="topGrid"></div>
+        </section>
+
+        <section class="bottom-grid-wrapper">
+          <p class="section-title">アイドル一覧（クリックで選択 → 移動）</p>
+          <div class="bottom-grid" id="bottomGrid"></div>
+          <div class="controls">
+            <button class="tweet-button" id="tweetButton">
+              <span>𝕏</span> 結果を投稿
+            </button>
+          </div>
+        </section>
+      </main>
+
+      <!-- 設定モーダル -->
+      <div class="modal-backdrop" id="settingsModal">
+        <div class="modal">
+          <h2>設定</h2>
+          <div class="toggle-row">
+            <span>ユニット説明</span>
+            <label>
+              <input type="checkbox" id="toggleUnitDesc" />
+              <span>ON/OFF</span>
+            </label>
+          </div>
+          <div class="toggle-row">
+            <span>人数表示</span>
+            <label>
+              <input type="checkbox" id="toggleMemberCount" />
+              <span>ON/OFF</span>
+            </label>
+          </div>
+          <div class="modal-close">
+            <button id="closeSettings">閉じる</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ユニット説明ポップアップ -->
+      <div class="unit-desc-popup" id="unitDescPopup">
+        <div class="unit-desc-content" id="unitDescContent">
+          <button class="unit-desc-close" id="closeUnitDesc">×</button>
+          <unitdescname id="unitDescName"></unitdescname>
+          <unitdescmess id="unitDescMess"></unitdescmess>
+          <unitdescbody id="unitDescBody"></unitdescbody>
+        </div>
+      </div>
+
+
+
+      <!-- アイドル画像プレビュー -->
+      <div class="preview-popup" id="previewPopup">
+        <div class="preview-content">
+          <button class="preview-close" id="previewClose">×</button>
+          <img id="previewImage" src="" alt="">
+        </div>
+      </div>       
+
+
+        <script>
+          // 8ユニット
+          const units = [
+              {
+                  id: 0,
+                  name: "イルミネーションスターズ",
+                  img1: "img1/unit01.png",
+                  img2: "img2/unit01.png",
+                  message: "瞳に輝く、無限の可能性",
+                  desc: "小さな光を宿す少女たちで結成された、新世代のアイドルユニット。\n今はまだかすかな輝きでも、時にぶつかり時に支え合いながら、\n一等星を目指して歩んでいく！"
+              },
+              {
+                  id: 1,
+                  name: "アンティーカ",
+                  img1: "img1/unit02.png",
+                  img2: "img2/unit02.png",
+                  message: "回せ、錆びついた運命の鍵を",
+                  desc: "胸に燻る焔を「ウタ」に、孤独な泪を「ネガイ」に変える、\n新世界の革命的アイドルユニット。\nゴシックなドレスを纏い、彼女たちは希望を謳い続ける―。"
+              },
+              {
+                  id: 2,
+                  name: "放課後クライマックスガールズ",
+                  img1: "img1/unit03.png",
+                  img2: "img2/unit03.png",
+                  message: "女の子はいつだって放課後がクライマックス！",
+                  desc: "個性と個性がぶつかり合う全力系アイドルユニット。\n全身全霊でアイドル道を突き進む彼女達の姿こそ、“クライマックス”の証。\nファンもプロデューサーも世界も巻き込んでアイドル界のてっぺんを目指す！！"
+              },
+              {
+                  id: 3,
+                  name: "アルストロメリア",
+                  img1: "img1/unit04.png",
+                  img2: "img2/unit04.png",
+                  message: "花ざかり、私達の幸福論",
+                  desc: "ポップでハッピーな3人組アイドルユニット。\nアルストロメリアの花言葉「未来への憧れ」を胸に抱き、\n今日もシアワセなパフォーマンスで会場に笑顔を咲かせます！"
+              },
+              {
+                  id: 4,
+                  name: "ストレイライト",
+                  img1: "img1/unit05.png",
+                  img2: "img2/unit05.png",
+                  message: "身に纏うは迷光、少女たちは偶像となる",
+                  desc: "実在と非実在を行き来するカリスマ的アイドルユニット。\nアイドルというアバターを身に纏い、\n歌うは真実か、狂気か。 解き放たれた迷光が、今日も世界を奔る。"
+              },
+              {
+                  id: 5,
+                  name: "ノクチル",
+                  img1: "img1/unit06.png",
+                  img2: "img2/unit06.png",
+                  message: "さよなら、透明だった僕たち",
+                  desc: "幼なじみ４人で結成された、透明感あふれるアイドルユニット\n誰かになる必要なんてない──\n走り出す波を追って、少女たちは碧い風になる"
+              },
+              {
+                  id: 6,
+                  name: "シーズ",
+                  img1: "img1/unit07.png",
+                  img2: "img2/unit07.png",
+                  message: "耀いて、スパンコール・シャンデリア",
+                  desc: "スパイシー&ガーリーなダンスポップユニット。\n音楽はとまらない。 だから黙って聴いていて。\n駆け出す心のBPMを、抑えられない旋律を。\nわたし(she)がわたし(she)になるための、1000カラットの物語を。"
+              },
+              {
+                  id: 7,
+                  name: "コメティック",
+                  img1: "img1/unit08.png",
+                  img2: "img2/unit08.png",
+                  message: "新時代到来の予兆、黒色彗星",
+                  desc: "突如として飛来した、新時代のアイドルユニット。\n黒を纏い、カラーに囚われない少女たち。\n彗星の軌跡[ストーリー]が示すのは、闇か光か、はたまた──"
+              },
+          ];
+
+          // 28人のアイドル
+          const idols = Array.from({ length: 28 }, (_, i) => ({
+              id: i,
+              name: `Idol ${i + 1}`,
+              img1: `img1/idol${i + 1}.png`,
+              img2: `img2/idol${i + 1}.png`,
+          }));
+
+          // ユニット人数
+          const member = [3,5,5,3,3,4,2,3];
+
+          // 上部グリッド：8行 × 7列（0列目はロゴ）
+          const ROWS = 8;
+          const COLS = 7;
+
+          // 各行ごとに [null or idolId] を持つ（0列目はロゴなので使わない）
+          const topState = Array.from({ length: ROWS }, () =>
+              Array.from({ length: COLS - 1 }, () => null)
+          );
+
+          // 下部グリッド：アイドルIDの配列（左から順に並べる）
+          let bottomState = shuffle(idols.map(i => i.id));
+
+          // 選択中のアイドルID（nullなら未選択）
+          let selectedIdolId = null;
+
+          // 設定
+          let enableUnitDesc = false;
+          let enableMemberCount = false;
+
+          // ===== ユーティリティ =====
+
+          // 配列をランダムに並び替える（Fisher–Yates shuffle）
+          function shuffle(array) {
+              const arr = array.slice(); // 元の配列を破壊しないようコピー
+              for (let i = arr.length - 1; i > 0; i--) {
+                  const j = Math.floor(Math.random() * (i + 1)); // 0〜i のランダム
+                  [arr[i], arr[j]] = [arr[j], arr[i]]; // 要素を入れ替え
+              }
+              return arr;
+          }
+
+          // アイドルが今どこにいるかを返す
+          function findIdolLocation(idolId) {
+
+              // まず上部グリッドを探索
+              for (let r = 0; r < ROWS; r++) {
+                  for (let c = 0; c < COLS - 1; c++) {
+                      if (topState[r][c] === idolId) {
+                          return { area: "top", row: r, col: c };
+                      }
+                  }
+              }
+
+              // 次に下部グリッドを探索
+              const idx = bottomState.indexOf(idolId);
+              if (idx !== -1) {
+                  return { area: "bottom", index: idx };
+              }
+
+              // 見つからない（通常は起きない）
+              return null;
+          }
+
+          // 現在の場所からアイドルを取り除く（取り除いた後は詰める）
+          function removeIdolFromCurrentLocation(idolId) {
+              const loc = findIdolLocation(idolId);
+              if (!loc) return; // 念のため
+
+              if (loc.area === "top") {
+                  // 上部にいる場合
+                  const { row, col } = loc;
+                  topState[row][col] = null;
+
+                  // 左詰め処理：null を除外してから右側に null を補充
+                  const rowArr = topState[row].filter(v => v !== null);
+                  while (rowArr.length < COLS - 1) rowArr.push(null);
+                  topState[row] = rowArr;
+
+              } else if (loc.area === "bottom") {
+                  // 下部にいる場合
+                  bottomState.splice(loc.index, 1);
+              }
+          }
+
+          // 上部の指定行に「左詰めで」アイドルを追加する
+          function addIdolToTopRowLeft(row, idolId) {
+              const rowArr = topState[row].filter(v => v !== null); // null を除外
+              rowArr.push(idolId); // 末尾に追加
+              while (rowArr.length < COLS - 1) rowArr.push(null); // 足りない分を null で埋める
+              topState[row] = rowArr;
+          }
+
+          // 下部にアイドルを追加（末尾に追加）
+          function addIdolToBottom(idolId) {
+              bottomState.push(idolId);
+          }
+
+
+          // ===== DOM生成 =====
+          const topGridEl = document.getElementById("topGrid");
+          const bottomGridEl = document.getElementById("bottomGrid");
+          function renderTopGrid() {
+              topGridEl.innerHTML = ""; 
+              // ↑ いったん中身を空にしてから再描画する（状態を反映するため）
+
+              for (let r = 0; r < ROWS; r++) {
+                  for (let c = 0; c < COLS; c++) {
+
+                      const cell = document.createElement("div");
+                      cell.classList.add("cell");
+
+                      // ============================
+                      // 0列目：ユニットロゴセル
+                      // ============================
+                      if (c === 0) {
+                          cell.classList.add("unit-img-cell");
+
+                          const unit = units[r];
+                          const img = document.createElement("img");
+                          img.src = unit.img1;
+                          img.alt = unit.name;
+                          cell.appendChild(img);
+
+                          // ロゴクリック → ユニット説明ポップアップ
+                          cell.addEventListener("click", () => {
+                              showUnitDesc(unit);
+                          });
+
+                          // 人数表示 ON のときだけバッジを表示
+                          if (enableMemberCount) {
+                              const count = topState[r].filter(v => v !== null).length;
+
+                              const badge = document.createElement("div");
+                              badge.classList.add("unit-count-badge");
+                              badge.textContent = `${member[r]}人`;
+                              cell.appendChild(badge);
+
+                              // 1人以上置かれている行は背景色を変える
+                              if (count > 0) {
+                                  cell.classList.add("unit-row-highlight");
+                              }
+                          }
+
+                      // ============================
+                      // 1〜6列目：アイドル or 空マス
+                      // ============================
+                      } else {
+                          const idolId = topState[r][c - 1];
+
+                          // ----------------------------
+                          // アイドルが置かれている場合
+                          // ----------------------------
+                          if (idolId !== null) {
+                              const idol = idols.find(i => i.id === idolId);
+
+                              const img = document.createElement("img");
+                              img.src = idol.img1;
+                              img.alt = idol.name;
+                              cell.appendChild(img);
+
+                              // 長押しプレビュー（スマホ/PC対応）
+                              enableLongPressPreview(cell, idol);
+
+                              // 選択中なら赤枠を付ける
+                              if (selectedIdolId === idolId) {
+                                  cell.classList.add("selected");
+                              }
+
+                              // クリックで選択/解除
+                              cell.addEventListener("click", () => {
+                                  handleIdolClick(idolId);
+                              });
+
+                          // ----------------------------
+                          // 空マスの場合
+                          // ----------------------------
+                          } else {
+                              // 空マスクリック → 選択中アイドルをこの行に左詰めで配置
+                              cell.addEventListener("click", () => {
+                                  if (selectedIdolId !== null) {
+                                      moveSelectedIdolToRow(r);
+                                  }
+                              });
+                          }
+                      }
+
+                      topGridEl.appendChild(cell);
+                  }
+              }
+          }
+
+          function renderBottomGrid() {
+          bottomGridEl.innerHTML = ""; 
+          // ↑ 下部も毎回クリアしてから再描画
+
+          bottomState.forEach(idolId => {
+              const idol = idols.find(i => i.id === idolId);
+
+              const cell = document.createElement("div");
+              cell.classList.add("cell");
+
+              const img = document.createElement("img");
+              img.src = idol.img1;
+              img.alt = idol.name;
+              cell.appendChild(img);
+
+              // 長押しプレビュー
+              enableLongPressPreview(cell, idol);
+
+              // 選択中なら赤枠
+              if (selectedIdolId === idolId) {
+                  cell.classList.add("selected");
+              }
+
+              // クリックで選択/解除
+              cell.addEventListener("click", () => {
+                  handleIdolClick(idolId);
+              });
+
+              bottomGridEl.appendChild(cell);
+          });
+      }
+
+      function renderAll() {
+          renderTopGrid();
+          renderBottomGrid();
+      }
+
+      // ===== クリックロジック =====
+      function handleIdolClick(idolId) {
+
+        // ①選択中のアイドルをもう一度クリック → 選択解除
+        if (selectedIdolId === idolId) {
+            selectedIdolId = null;
+            renderAll();
+            return;
+        }
+
+        // ② すでに誰か選択中 → スワップ処理
+        if (selectedIdolId !== null) {
+            const a = selectedIdolId; // 選択中
+            const b = idolId;         // 今クリックされた
+
+            const locA = findIdolLocation(a);
+            const locB = findIdolLocation(b);
+
+            // --- A の場所を B に、B の場所を A に入れ替える ---
+            if (locA.area === "top" && locB.area === "top") {
+                // 上段同士のスワップ
+                const temp = topState[locA.row][locA.col];
+                topState[locA.row][locA.col] = topState[locB.row][locB.col];
+                topState[locB.row][locB.col] = temp;
+
+            } else if (locA.area === "bottom" && locB.area === "bottom") {
+                // 下段同士のスワップ
+                const temp = bottomState[locA.index];
+                bottomState[locA.index] = bottomState[locB.index];
+                bottomState[locB.index] = temp;
+
+            } else {
+                // 上段 ↔ 下段 のスワップ
+                if (locA.area === "top") {
+                    // A が上段、B が下段
+                    topState[locA.row][locA.col] = b;
+                    bottomState[locB.index] = a;
+                } else {
+                    // A が下段、B が上段
+                    bottomState[locA.index] = b;
+                    topState[locB.row][locB.col] = a;
+                }
+            }
+
+            // スワップ後、選択解除する
+            selectedIdolId = null;
+
+            renderAll();
+            return;
+        }
+
+        // ③誰も選択していない → 普通に選択
+        selectedIdolId = idolId;
+        renderAll();
+      }
+
+      function moveSelectedIdolToRow(row) {
+          if (selectedIdolId === null) return; // 念のため
+
+          const idolId = selectedIdolId;
+
+          // ① 現在の位置から削除（上段なら詰める、下段なら配列から除去）
+          removeIdolFromCurrentLocation(idolId);
+
+          // ② 指定行に左詰めで追加
+          addIdolToTopRowLeft(row, idolId);
+
+          // ③ 選択解除
+          selectedIdolId = null;
+
+          // ④ UI 更新
+          renderAll();
+      }
+
+      // ===== 設定モーダル =====
+      const settingsButton = document.getElementById("settingsButton");
+      const settingsModal = document.getElementById("settingsModal");
+      const closeSettings = document.getElementById("closeSettings");
+      const toggleUnitDescEl = document.getElementById("toggleUnitDesc");
+      const toggleMemberCountEl = document.getElementById("toggleMemberCount");
+
+      settingsButton.addEventListener("click", () => {
+          settingsModal.style.display = "flex";
+          toggleUnitDescEl.checked = enableUnitDesc;
+          toggleMemberCountEl.checked = enableMemberCount;
+      });
+
+      closeSettings.addEventListener("click", () => {
+          settingsModal.style.display = "none";
+      });
+
+      settingsModal.addEventListener("click", (e) => {
+          if (e.target === settingsModal) {
+              settingsModal.style.display = "none";
+          }
+      });
+
+      toggleUnitDescEl.addEventListener("change", (e) => {
+          enableUnitDesc = e.target.checked;
+          renderAll();
+      });
+
+      toggleMemberCountEl.addEventListener("change", (e) => {
+          enableMemberCount = e.target.checked;
+          renderAll();
+      });
+
+      localStorage.setItem("enableUnitDesc", enableUnitDesc);
+      localStorage.setItem("enableMemberCount", enableMemberCount);
+
+      // ===== ユニット説明ポップアップ =====
+      const unitDescPopup = document.getElementById("unitDescPopup");
+      const unitDescName = document.getElementById("unitDescName");
+      const unitDescMess = document.getElementById("unitDescMess");
+      const unitDescBody = document.getElementById("unitDescBody");
+      const closeUnitDesc = document.getElementById("closeUnitDesc");
+
+      // 閉じるボタン（×）
+      closeUnitDesc.addEventListener("click", () => {
+          unitDescPopup.style.display = "none";
+      });
+
+      function showUnitDesc(unit) {
+        const content = document.querySelector(".unit-desc-content");
+        const root = getComputedStyle(document.documentElement);
+        const color = root.getPropertyValue(`--unit-color-${unit.id}`).trim();
+
+        // ポップアップ内容 背景アイコンは常に表示
+        content.style.backgroundImage = `url(${unit.img2})`;
+        unitDescName.textContent = unit.name;
+        unitDescName.style.display = "block";
+        unitDescPopup.style.display = "flex";
+        if (enableUnitDesc) {
+            unitDescMess.textContent = unit.message;
+            unitDescMess.style.display = "block";
+            unitDescMess.style.backgroundColor = color;
+            unitDescBody.textContent = unit.desc;
+            unitDescBody.style.display = "block";
+        }else{
+            unitDescMess.style.display = "none";
+            unitDescBody.style.display = "none";
+        }
+
+      }
+
+      tweetButton.addEventListener("click", async () => {
+
+        // ① 上画面キャプチャ
+        const imgData = await captureTopArea();
+
+        // ② クリップボードにコピー
+        try {
+            await copyImageToClipboard(imgData);
+            alert("画像をクリップボードにコピーしました！\nツイート画面で貼り付けてください。");
+        } catch (e) {
+            alert("画像のコピーに失敗しました…");
+        }
+
+        // ③ テキスト生成（既存）
+
+        const text = "【ユニット予想結果】\n"
+            + "#Shinyguesser\n";
+
+        const url = "https://takuannn.github.io/ShinyGuesser/";
+
+        const tweetUrl =
+            "https://twitter.com/intent/tweet?text="
+            + encodeURIComponent(text)
+            + "&url="
+            + encodeURIComponent(url);
+
+        // ④ ツイート画面を開く
+        window.open(tweetUrl, "_blank");
+      });
+
+
+      // ===== 画像プレビュー（長押し） =====
+      let longPressTimer = null;
+
+      function enableLongPressPreview(cell, idol) {
+        const start = () => {
+          longPressTimer = setTimeout(() => {
+            showPreview(idol.img2);
+          }, 500); // 0.5秒長押しで発動
+        };
+
+        const cancel = () => {
+          clearTimeout(longPressTimer);
+        };
+
+        // スマホ
+        cell.addEventListener("touchstart", start);
+        cell.addEventListener("touchend", cancel);
+        cell.addEventListener("touchmove", cancel);
+
+        // PC（マウス長押し）
+        cell.addEventListener("mousedown", start);
+        cell.addEventListener("mouseup", cancel);
+        cell.addEventListener("mouseleave", cancel);
+      }
+
+      function showPreview(imgSrc) {
+        const popup = document.getElementById("previewPopup");
+        const img = document.getElementById("previewImage");
+        img.src = imgSrc;
+        popup.style.display = "flex";
+      }
+
+      const previewPopup = document.getElementById("previewPopup");
+
+      async function captureTopArea() {
+        const topArea = document.getElementById("topGrid");
+
+        const canvas = await html2canvas(topArea, {
+            backgroundColor: "white",
+            scale: 1
+        });
+
+        return canvas.toDataURL("image/png");
+      }
+
+      async function copyImageToClipboard(dataUrl) {
+        const blob = await (await fetch(dataUrl)).blob();
+        const item = new ClipboardItem({ [blob.type]: blob });
+        await navigator.clipboard.write([item]);
+      }
+
+
+
+      // ===== 初期描画 =====
+      renderAll();
+
+      document.getElementById("previewClose").addEventListener("click", () => {
+        document.getElementById("previewPopup").style.display = "none";
+      });
+
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
+  </body>
+</html>
+
+
+
+
+
+
+
+
